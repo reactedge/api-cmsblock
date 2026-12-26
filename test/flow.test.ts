@@ -84,6 +84,24 @@ test('legacy CMSBlock routes preserve the author -> review -> publish lifecycle'
         assert.equal(rejected.data.pending, null);
         assert.equal((await request('', 'GET')).data.published.revision, 1);
 
+        // Same route and workflow, distinct record IDs and files.
+        for (const id of ['florist-banner', 'florist-region']) {
+            const url = base.replace(/demo$/, id);
+            assert.equal((await fetch(url)).status, 404);
+            const response = await fetch(url, {
+                method: 'PUT', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({...draft, source: {format: 'text', content: id}}),
+            });
+            assert.equal(response.status, 200);
+            assert.equal((await response.json()).id, id);
+        }
+        for (const id of ['florist-banner', 'florist-region']) {
+            const response = await fetch(base.replace(/demo$/, id));
+            assert.equal((await response.json()).source.content, id);
+        }
+        assert.equal((await request('', 'GET')).data.id, 'demo');
+        assert.equal((await fetch(base.replace(/demo$/, 'bad%2Fname'))).status, 400);
+
         assert.equal((await request('', 'PUT', {source: {format: 'text', content: ''}, templateId: 'feature'})).status, 400);
     } finally {
         await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

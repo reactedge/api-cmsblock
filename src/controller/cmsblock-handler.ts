@@ -4,8 +4,8 @@ import type {CmsBlockStore} from '../model/cmsblock/cmsblock-store';
 import type {Operation} from '../observability/operation';
 
 export class CmsBlockHandler {
-    private store(res: Response): CmsBlockStore {
-        return res.app.locals.cmsblocks as CmsBlockStore;
+    private store(req: Request, res: Response): CmsBlockStore {
+        return (res.app.locals.cmsblocks as CmsBlockStore).forBlock(req.params.blockId);
     }
 
     private async handle(res: Response, run: () => Promise<unknown>): Promise<void> {
@@ -29,24 +29,24 @@ export class CmsBlockHandler {
         }
     }
 
-    get = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).get());
+    get = (req: Request, res: Response): Promise<void> =>
+        this.handle(res, () => this.store(req, res).get());
 
     save = (req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).save(req.body));
+        this.handle(res, () => this.store(req, res).save(req.body));
 
-    generate = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).generate());
+    generate = (req: Request, res: Response): Promise<void> =>
+        this.handle(res, () => this.store(req, res).generate());
 
     updatePending = (req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).updatePending(req.body));
+        this.handle(res, () => this.store(req, res).updatePending(req.body));
 
-    approve = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).approve());
+    approve = (req: Request, res: Response): Promise<void> =>
+        this.handle(res, () => this.store(req, res).approve());
 
-    reject = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).reject());
+    reject = (req: Request, res: Response): Promise<void> =>
+        this.handle(res, () => this.store(req, res).reject());
 
-    published = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).published());
+    published = (req: Request, res: Response): Promise<void> =>
+        this.handle(res, () => this.store(req, res).published());
 }

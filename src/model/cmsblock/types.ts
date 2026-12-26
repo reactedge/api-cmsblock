@@ -18,7 +18,7 @@ export type CmsBlockRevision = {
     layoutId?: CmsBlockLayoutId;
 };
 export type CmsBlockRecord = {
-    id: 'demo';
+    id: string;
     source: CmsBlockSource;
     templateId: CmsBlockTemplateId;
     layoutId?: CmsBlockLayoutId; // Legacy persisted records have no layoutId.

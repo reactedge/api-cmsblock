@@ -13,12 +13,12 @@ export function setupCmsBlockRoutes(app: Application): void {
         res.setHeader('Cache-Control', 'no-store');
         next();
     });
-    router.get('/blocks/demo', createRouteOperationMiddleware('cmsblock.get'), handler.get);
-    router.put('/blocks/demo', createRouteOperationMiddleware('cmsblock.save'), handler.save);
-    router.get('/blocks/demo/published', createRouteOperationMiddleware('cmsblock.published'), handler.published);
-    router.post('/blocks/demo/generate', createRouteOperationMiddleware('cmsblock.generate'), handler.generate);
-    router.put('/blocks/demo/pending', createRouteOperationMiddleware('cmsblock.update_pending'), handler.updatePending);
-    router.post('/blocks/demo/approve', createRouteOperationMiddleware('cmsblock.approve'), handler.approve);
-    router.post('/blocks/demo/reject', createRouteOperationMiddleware('cmsblock.reject'), handler.reject);
+    router.get('/blocks/:blockId', createRouteOperationMiddleware('cmsblock.get'), handler.get);
+    router.put('/blocks/:blockId', createRouteOperationMiddleware('cmsblock.save'), handler.save);
+    router.get('/blocks/:blockId/published', createRouteOperationMiddleware('cmsblock.published'), handler.published);
+    router.post('/blocks/:blockId/generate', createRouteOperationMiddleware('cmsblock.generate'), handler.generate);
+    router.put('/blocks/:blockId/pending', createRouteOperationMiddleware('cmsblock.update_pending'), handler.updatePending);
+    router.post('/blocks/:blockId/approve', createRouteOperationMiddleware('cmsblock.approve'), handler.approve);
+    router.post('/blocks/:blockId/reject', createRouteOperationMiddleware('cmsblock.reject'), handler.reject);
     app.use(config.route.servicePrefix, router);
 }

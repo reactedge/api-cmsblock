@@ -5,7 +5,7 @@ MCP template, like ReactEdge's ListingRecord service. It uses Express,
 TypeScript, request/route OpenTelemetry spans and separate access, controller,
 routes, and model layers.
 
-This **development-only** iteration supports a single block, `demo`,
+This **development-only** iteration supports independently named blocks (the default example is `demo`),
 with a deterministic generator (not an AI model).
 
 ## Start locally
@@ -24,6 +24,7 @@ npm --prefix widgets/cmsblock dev
 ```
 
 The widget uses `http://127.0.0.1:4191/cmsblock/blocks/demo` by default.
+Set the widget runtime context blockId to address a different record.
 Set `VITE_CMSBLOCK_URL` to override the service origin.
 
 ## API
@@ -31,15 +32,19 @@ Set `VITE_CMSBLOCK_URL` to override the service origin.
 | Method | Path | Action |
 | --- | --- | --- |
 | GET | `/cmsblock/status` | Scaffold status |
-| GET | `/cmsblock/blocks/demo` | Read saved block |
-| PUT | `/cmsblock/blocks/demo` | Save source, style and layout |
-| POST | `/cmsblock/blocks/demo/generate` | Generate a revision for review |
-| POST | `/cmsblock/blocks/demo/approve` | Publish the pending revision |
-| POST | `/cmsblock/blocks/demo/reject` | Discard the pending revision |
+| GET | `/cmsblock/blocks/:blockId` | Read saved block |
+| PUT | `/cmsblock/blocks/:blockId` | Save source, style and layout |
+| POST | `/cmsblock/blocks/:blockId/generate` | Generate a revision for review |
+| POST | `/cmsblock/blocks/:blockId/approve` | Publish the pending revision |
+| POST | `/cmsblock/blocks/:blockId/reject` | Discard the pending revision |
 
 Source content remains separate from pending and approved HTML/CSS. New
 drafts do not change the approved revision until approval. The JSON store
-uses `data/demo.json` by default and is compatible with the old prototype.
+uses one file per validated block identifier (for example `data/demo.json`,
+`data/florist-banner.json` and `data/florist-region.json`). The legacy demo remains compatible.
+Identifiers are lowercase letters, digits, underscores and hyphens, 1–80 characters,
+starting with a letter or digit. The generated markup/CSS scope remains internal to
+the legacy generation workflow. This refactoring does not yet add structured JSON storage.
 The generator supports three editorial styles and three image arrangements.
 
 Set `PORT`, `CMSBLOCK_DATA_DIR`, `FRONTEND_URL` (comma-separated CORS
