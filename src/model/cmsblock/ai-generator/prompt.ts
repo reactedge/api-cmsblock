@@ -1,3 +1,5 @@
+import {blockSelector} from '../scope';
+import type {CmsBlockId} from '../types';
 import {readFile} from 'node:fs/promises';
 import type {SourceStrategy} from '../source-policy';
 
@@ -24,12 +26,12 @@ export class CmsBlockPromptBuilder {
         }
     }
 
-    async buildInstructions(strategy: SourceStrategy): Promise<string> {
+    async buildInstructions(strategy: SourceStrategy, id: CmsBlockId): Promise<string> {
         const instructions = await (this.instructionsPromise ??= this.loadInstructions());
         const mode = strategy === 'html-guardrail'
             ? 'The author provided HTML. It is immutable; supply only CSS to style it.'
             : 'The author provided literal text. The server will render that exact text; supply only CSS.';
-        return instructions + '\n' + mode;
+        return `${instructions}\n${mode}\nAll CSS selectors MUST start with ${blockSelector(id)}.`;
     }
 
     private async loadInstructions(): Promise<string> {

@@ -1,18 +1,25 @@
 import {readFile, mkdir, rename, writeFile, rm} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {assertBlockId} from '../scope';
 import type {CmsBlockId, CmsBlockRecord} from '../types';
 
 export class CmsBlockPersistence {
     private readonly file: string;
-    private queue: Promise<unknown> = Promise.resolve();
+    // Request-scoped stores share only active writes to the same file.
+    private static readonly writes = new Map<string, Promise<void>>();
 
     constructor(private readonly directory: string, readonly id: CmsBlockId) {
-        this.file = join(directory, `${id}.json`);
+        assertBlockId(id);
+        this.file = resolve(directory, `${id}.json`);
     }
 
     async get(): Promise<CmsBlockRecord | null> {
-        await this.queue;
+        await CmsBlockPersistence.writes.get(this.file);
+        return this.read();
+    }
+
+    private async read(): Promise<CmsBlockRecord | null> {
         try {
             return JSON.parse(await readFile(this.file, 'utf8')) as CmsBlockRecord;
         } catch (error) {
@@ -21,15 +28,11 @@ export class CmsBlockPersistence {
         }
     }
 
-    mutate(change: (current: CmsBlockRecord | null) => CmsBlockRecord): Promise<CmsBlockRecord> {
-        const task = this.queue.then(async () => {
-            let current: CmsBlockRecord | null = null;
-            try {
-                current = JSON.parse(await readFile(this.file, 'utf8')) as CmsBlockRecord;
-            } catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            }
-            const next = change(current);
+    async mutate(change: (current: CmsBlockRecord | null) => CmsBlockRecord): Promise<CmsBlockRecord> {
+        const {writes} = CmsBlockPersistence;
+        const previous = writes.get(this.file) ?? Promise.resolve();
+        const task = previous.then(async () => {
+            const next = change(await this.read());
             await mkdir(this.directory, {recursive: true});
             const tmp = join(this.directory, `.${this.id}-${randomUUID()}.tmp`);
             try {
@@ -40,7 +43,12 @@ export class CmsBlockPersistence {
             }
             return next;
         });
-        this.queue = task.catch(() => undefined);
-        return task;
+        const settled = task.then(() => undefined, () => undefined);
+        writes.set(this.file, settled);
+        try {
+            return await task;
+        } finally {
+            if (writes.get(this.file) === settled) writes.delete(this.file);
+        }
     }
 }

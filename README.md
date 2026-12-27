@@ -5,8 +5,9 @@ MCP template, like ReactEdge's ListingRecord service. It uses Express,
 TypeScript, request/route OpenTelemetry spans and separate access, controller,
 routes, and model layers.
 
-The development service supports `home-banner`, `region`, `florist-banner`,
-`florist-region` and the existing `demo` block. Each has its own saved source, pending review and publication.
+Each block ID has its own saved source, pending review and publication.
+IDs are case-sensitive and accept 1–80 ASCII letters, digits, underscores
+or hyphens, beginning with a letter or digit. Save a draft to create a block.
 Manual editing works without a provider or key.
 
 ## Start locally
@@ -45,7 +46,7 @@ drafts do not change the approved revision until approval. The JSON store
 uses `data/<id>.json` by default.
 The generator supports three editorial styles and three image arrangements.
 
-Example request body for `PUT /cmsblock/blocks/home-banner`
+Example request body for `PUT /cmsblock/blocks/:id`
 
 ```json
 {
@@ -92,8 +93,8 @@ Telemetry exporter delivery is not covered by the HTTP lifecycle test.
 
 ## AI-assisted generation (opt in)
 
-By default CMSBLOCK_GENERATOR=deterministic preserves the existing local
-demo behavior. To use the server-side OpenAI Responses API, configure:
+By default CMSBLOCK_GENERATOR=deterministic preserves the existing
+local rendering. To use the server-side OpenAI Responses API, configure:
 
     CMSBLOCK_GENERATOR=openai
     OPENAI_API_KEY=your-openai-api-key

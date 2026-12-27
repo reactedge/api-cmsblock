@@ -1,6 +1,7 @@
+import {blockSelector} from './scope';
 import {cleanHtml, validReference} from './html';
 import {CmsBlockMarkupRenderer} from './ai-generator/markup';
-import type {CmsBlockDraft, CmsBlockLayoutId, CmsBlockLink, CmsBlockSource, CmsBlockTemplateId} from './types';
+import type {CmsBlockDraft, CmsBlockId, CmsBlockLayoutId, CmsBlockLink, CmsBlockSource, CmsBlockTemplateId} from './types';
 import {CmsBlockValidationError} from './errors';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -79,35 +80,36 @@ export function validateDraft(value: unknown): CmsBlockDraft {
     };
 }
 
-export function generateBlock(draft: CmsBlockDraft): {html: string; css: string} {
+export function generateBlock(draft: CmsBlockDraft, id: CmsBlockId): {html: string; css: string} {
+    const root = blockSelector(id);
     const input = validateDraft(draft);
     const palette = templates[input.templateId];
-    const html = renderer.render(input, input.source.format === 'html' ? 'html-guardrail' : 'brief');
-    const css = `[data-cmsblock="demo"] {
+    const html = renderer.render(input, input.source.format === 'html' ? 'html-guardrail' : 'brief', id);
+    const css = `${root} {
   box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem; padding: clamp(1.25rem, 4vw, 3rem); border-radius: 1rem;
   background: ${palette.background}; color: ${palette.foreground}; font-family: system-ui, sans-serif;
   border: 1px solid ${palette.accent}33;
 }
-[data-cmsblock="demo"] .cmsblock-literal-text { white-space: pre-wrap; }
-[data-cmsblock="demo"] * { box-sizing: border-box; }
-[data-cmsblock="demo"] h2 { color: ${palette.accent}; font-size: clamp(1.6rem, 3vw, 2.6rem); margin: 0 0 1rem; line-height: 1.15; }
-[data-cmsblock="demo"] p { max-width: 68ch; margin: 0 0 0.85rem; line-height: 1.7; overflow-wrap: anywhere; }
-[data-cmsblock="demo"] .cmsblock-media { margin: 0; display: flex; gap: 0.75rem; flex-wrap: wrap; }
-[data-cmsblock="demo"] img { display: block; width: 100%; max-width: 100%; height: auto; max-height: 360px; border-radius: 0.75rem; object-fit: cover; }
-[data-cmsblock="demo"].cmsblock-layout--image-above .cmsblock-media { grid-row: 1; }
-[data-cmsblock="demo"].cmsblock-layout--image-above .cmsblock-copy { grid-row: 2; }
-[data-cmsblock="demo"].cmsblock--promotion h2 { font-weight: 800; text-transform: uppercase; }
-[data-cmsblock="demo"].cmsblock--promotion p { color: #E2E8F0; }
+${root} .cmsblock-literal-text { white-space: pre-wrap; }
+${root} * { box-sizing: border-box; }
+${root} h2 { color: ${palette.accent}; font-size: clamp(1.6rem, 3vw, 2.6rem); margin: 0 0 1rem; line-height: 1.15; }
+${root} p { max-width: 68ch; margin: 0 0 0.85rem; line-height: 1.7; overflow-wrap: anywhere; }
+${root} .cmsblock-media { margin: 0; display: flex; gap: 0.75rem; flex-wrap: wrap; }
+${root} img { display: block; width: 100%; max-width: 100%; height: auto; max-height: 360px; border-radius: 0.75rem; object-fit: cover; }
+${root}.cmsblock-layout--image-above .cmsblock-media { grid-row: 1; }
+${root}.cmsblock-layout--image-above .cmsblock-copy { grid-row: 2; }
+${root}.cmsblock--promotion h2 { font-weight: 800; text-transform: uppercase; }
+${root}.cmsblock--promotion p { color: #E2E8F0; }
 @media (min-width: 800px) {
-  [data-cmsblock="demo"].cmsblock-layout--image-left:has(.cmsblock-media),
-  [data-cmsblock="demo"].cmsblock-layout--image-right:has(.cmsblock-media) {
+  ${root}.cmsblock-layout--image-left:has(.cmsblock-media),
+  ${root}.cmsblock-layout--image-right:has(.cmsblock-media) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center;
   }
-  [data-cmsblock="demo"].cmsblock-layout--image-left .cmsblock-media { grid-column: 1; grid-row: 1; }
-  [data-cmsblock="demo"].cmsblock-layout--image-left .cmsblock-copy { grid-column: 2; grid-row: 1; }
-  [data-cmsblock="demo"].cmsblock-layout--image-right .cmsblock-copy { grid-column: 1; grid-row: 1; }
-  [data-cmsblock="demo"].cmsblock-layout--image-right .cmsblock-media { grid-column: 2; grid-row: 1; }
+  ${root}.cmsblock-layout--image-left .cmsblock-media { grid-column: 1; grid-row: 1; }
+  ${root}.cmsblock-layout--image-left .cmsblock-copy { grid-column: 2; grid-row: 1; }
+  ${root}.cmsblock-layout--image-right .cmsblock-copy { grid-column: 1; grid-row: 1; }
+  ${root}.cmsblock-layout--image-right .cmsblock-media { grid-column: 2; grid-row: 1; }
 }`;
     return {html, css};
 }

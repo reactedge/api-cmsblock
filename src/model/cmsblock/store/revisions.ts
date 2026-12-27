@@ -1,3 +1,4 @@
+import {blockSelector} from '../scope';
 import {parse} from 'postcss';
 import {CmsBlockWorkflowError, CmsBlockValidationError} from '../errors';
 import {cleanHtml} from '../html';
@@ -23,6 +24,7 @@ function validateStyles(css: string, id: CmsBlockId): void {
     let stylesheet: ReturnType<typeof parse>;
     try { stylesheet = parse(css); }
     catch { throw new CmsBlockValidationError('Invalid CSS.'); }
+    const scope = blockSelector(id);
     let rules = 0;
     stylesheet.walk(node => {
         if (node.type === 'atrule' && node.name !== 'media')
@@ -30,7 +32,7 @@ function validateStyles(css: string, id: CmsBlockId): void {
         if (node.type === 'rule') {
             rules++;
             if (node.selectors.some(selector =>
-                !selector.trim().startsWith(`[data-cmsblock="${id}"]`) || /[+~\\]/.test(selector))) {
+                !selector.trim().startsWith(scope) || /[+~\\]/.test(selector))) {
                 throw new CmsBlockValidationError('CSS must stay scoped to CMSBlock.');
             }
         }

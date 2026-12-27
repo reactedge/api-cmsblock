@@ -1,10 +1,11 @@
-import type {CmsBlockLayoutId} from '../types';
+import {blockSelector} from '../scope';
+import type {CmsBlockId, CmsBlockLayoutId} from '../types';
 import type {SourceStrategy} from '../source-policy';
 
 /** Fixed presentation structure: AI is not allowed to reposition or distort media. */
 export class CmsBlockLayoutCss {
-    build(layout: CmsBlockLayoutId, strategy: SourceStrategy): string {
-        const root = '[data-cmsblock="demo"]';
+    build(layout: CmsBlockLayoutId, strategy: SourceStrategy, id: CmsBlockId): string {
+        const root = blockSelector(id);
         const cols = layout === 'image-left' || layout === 'image-right';
         const imageFirst = layout === 'image-left' || layout === 'image-above';
         const placement = cols ? `@media (min-width: 800px) {

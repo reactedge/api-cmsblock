@@ -1,5 +1,4 @@
-export const blockIds = ['home-banner', 'region', 'florist-banner', 'florist-region', 'demo'] as const;
-export type CmsBlockId = typeof blockIds[number];
+export type CmsBlockId = string;
 export type CmsBlockTemplateId = 'editorial' | 'feature' | 'promotion';
 export type CmsBlockLayoutId = 'image-above' | 'image-left' | 'image-right';
 export type CmsBlockLink = {label: string; href: string; className?: string};

@@ -20,7 +20,9 @@ const fake = (result: {html: string; css: string}) => async () =>
         type: 'message', content: [{type: 'output_text', text: JSON.stringify(result)}],
     }]}), {status: 200});
 
-const css = '[data-cmsblock="demo"] h2 { font-size: 2rem; }';
+const id = 'AI_73';
+const scope = `[data-cmsblock="${id}"]`;
+const css = `${scope} h2 { font-size: 2rem; }`;
 
 test('classifies loose notes and malformed HTML as briefs, structured HTML as a guardrail', () => {
     assert.equal(chooseSourceStrategy(draft('Ideas for our gallery').source), 'brief');
@@ -33,7 +35,7 @@ test('strong source HTML stays unchanged inside generated block', async () => {
         apiKey: 'test', model: 'test-model',
         fetcher: fake({html: '<p>AI attempted to replace the content</p>', css}) as typeof fetch,
     });
-    const result = await gen(draft(html, 'html'));
+    const result = await gen(draft(html, 'html'), id);
     assert.ok(result.html.includes(html));
     assert.ok(!result.html.includes('AI attempted'));
     assert.ok(result.html.includes(html));
@@ -48,7 +50,7 @@ test('plain brief retains literal text and includes selected presentation metada
             return fake({html: '<h2>Art gallery</h2><p>Explore new work</p>', css})();
         }) as typeof fetch,
     });
-    const result = await gen(draft('Art gallery. Explore new work.'));
+    const result = await gen(draft('Art gallery. Explore new work.'), id);
     assert.match(result.html, /Art gallery\. Explore new work\./);
     const metadata = JSON.parse(JSON.parse(captured).input[1].content);
     assert.equal(metadata.strategy, 'brief');
@@ -61,13 +63,13 @@ test('AI HTML is ignored and unscoped CSS is rejected', async () => {
         apiKey: 'test', model: 'model',
         fetcher: fake({html: '<img src="x" onerror="alert(1)">', css}) as typeof fetch,
     });
-    const safe = await markup(draft('Art gallery'));
+    const safe = await markup(draft('Art gallery'), id);
     assert.doesNotMatch(safe.html, /onerror|src="x"/i);
     const styles = createOpenAiGenerator({
         apiKey: 'test', model: 'model',
         fetcher: fake({html: '<p>Art gallery</p>', css: 'body {color:red}'}) as typeof fetch,
     });
-    await assert.rejects(styles(draft('Art gallery')), /scoped/i);
+    await assert.rejects(styles(draft('Art gallery'), id), /scoped/i);
 });
 
 test('failed generation leaves the approved revision untouched', async () => {
@@ -75,7 +77,7 @@ test('failed generation leaves the approved revision untouched', async () => {
     try {
         const store = new CmsBlockStore(dir, async () => {
             throw new Error('AI unavailable');
-        });
+        }, id);
         await store.save(draft('Content'));
         await assert.rejects(store.generate(), /AI unavailable/);
         const record = await store.get();
@@ -97,7 +99,7 @@ test('AI generation is rejected if a new source replaces the draft before comple
             signalStarted();
             await wait;
             return {html: '<p>Old</p>', css};
-        });
+        }, id);
         await store.save(draft('Old source'));
         const pending = store.generate();
         // Ensure the generator has captured the old draft before saving a replacement.
@@ -125,7 +127,7 @@ test('provider 429 surfaces quota code without exposing its message', async () =
             },
         }), {status: 429})) as typeof fetch,
     });
-    await assert.rejects(gen(draft('An art gallery')), error => {
+    await assert.rejects(gen(draft('An art gallery'), id), error => {
         assert.match(String(error), /429, credit_balance_exhausted/);
         assert.doesNotMatch(String(error), /secret provider detail|private-key/);
         return true;
@@ -134,17 +136,17 @@ test('provider 429 surfaces quota code without exposing its message', async () =
 
 test('accepts scoped responsive media queries in generated AI designs', async () => {
     const responsiveCss = [
-        '[data-cmsblock="demo"] { display: grid; grid-template-columns: 1fr 1fr; }',
+        `${scope} { display: grid; grid-template-columns: 1fr 1fr; }`,
         '@media (max-width: 768px) {',
-        '  [data-cmsblock="demo"] { grid-template-columns: 1fr; }',
-        '  [data-cmsblock="demo"] h2 { font-size: clamp(1.25rem, 4vw, 2rem); }',
+        `  ${scope} { grid-template-columns: 1fr; }`,
+        `  ${scope} h2 { font-size: clamp(1.25rem, 4vw, 2rem); }`,
         '}',
     ].join('\n');
     const generator = createOpenAiGenerator({
         apiKey: 'test', model: 'test-model',
         fetcher: fake({html: '<h2>Gallery</h2>', css: responsiveCss}) as typeof fetch,
     });
-    assert.match((await generator(draft('A gallery'))).css, /grid-template-columns: minmax/);
+    assert.match((await generator(draft('A gallery'), id)).css, /grid-template-columns: minmax/);
 });
 
 test('rejects unsafe CSS while allowing scoped responsive rules', () => {
@@ -152,16 +154,17 @@ test('rejects unsafe CSS while allowing scoped responsive rules', () => {
         '@import url("https://example.com/tracker.css");',
         '@media (max-width: 768px) { body {color:red} }',
         '@font-face { font-family: custom; src: url("https://example.com/font"); }',
-        '[data-cmsblock="demo"] ~ body { display:none; }',
-        '[data-cmsblock="demo"] { background-image: url("https://example.com/x"); }',
-        '@media print { [data-cmsblock="demo"] { display:none; } }',
-        '[data-cmsblock="demo"] { color:red; ',
+        `${scope} ~ body { display:none; }`,
+        `${scope} { background-image: url("https://example.com/x"); }`,
+        `@media print { ${scope} { display:none; } }`,
+        `${scope} { color:red; `,
     ];
     for (const css of dangerous) {
-        assert.throws(() => validateGeneratedCss(css), /AI CSS|AI returned/);
+        assert.throws(() => validateGeneratedCss(css, id), /AI CSS|AI returned/);
     }
     assert.equal(validateGeneratedCss(
-        '@media screen and (max-width: 45rem) { [data-cmsblock="demo"] { gap: 1rem; } }',
+        `@media screen and (max-width: 45rem) { ${scope} { gap: 1rem; } }`,
+        id,
     ).includes('@media'), true);
 });
 
@@ -171,7 +174,7 @@ test('AI cannot rewrite user copy even when it returns extra HTML', async () => 
         fetcher: fake({html: '<h2>Invented headline</h2><img src="https://example.com/new.jpg">', css}) as typeof fetch,
     });
     const text = 'Exactly these words & symbols.\nSecond line exactly.';
-    const result = await gen(draft(text));
+    const result = await gen(draft(text), id);
     assert.match(result.html, /Exactly these words &amp; symbols\./);
     assert.match(result.html, /Second line exactly\./);
     assert.doesNotMatch(result.html, /Invented headline|new\.jpg/);
@@ -183,7 +186,7 @@ test('missing image is allowed and AI cannot invent one', async () => {
         fetcher: fake({html: '<img src="https://example.com/invented.jpg">', css}) as typeof fetch,
     });
     const input = {...draft('Literal source'), image: undefined};
-    const result = await generator(input);
+    const result = await generator(input, id);
     assert.match(result.html, /Literal source/);
     assert.doesNotMatch(result.html, /<img|invented\.jpg/);
 });
@@ -194,19 +197,19 @@ test('existing HTML image needs no separate image field', async () => {
         apiKey: 'test', model: 'test-model',
         fetcher: fake({html: '<h2>Changed</h2>', css}) as typeof fetch,
     });
-    const result = await generator({...draft(authored, 'html'), image: undefined});
+    const result = await generator({...draft(authored, 'html'), image: undefined}, id);
     assert.ok(result.html.includes(authored));
     assert.doesNotMatch(result.html, /<h2>Changed<\/h2>/);
 });
 
 test('AI cannot override image proportions or position', async () => {
-    const dangerous = '[data-cmsblock="demo"] { display: flex; grid-template-columns: 4fr 1fr; }' +
-        '[data-cmsblock="demo"] img { width: 100%; height: 160px; object-fit: cover; }';
+    const dangerous = `${scope} { display: flex; grid-template-columns: 4fr 1fr; }` +
+        `${scope} img { width: 100%; height: 160px; object-fit: cover; }`;
     const gen = createOpenAiGenerator({
         apiKey: 'test', model: 'test-model',
         fetcher: fake({html: '', css: dangerous}) as typeof fetch,
     });
-    const result = await gen(draft('My exact copy'));
+    const result = await gen(draft('My exact copy'), id);
     assert.doesNotMatch(result.css, /height: 160px|object-fit: cover|4fr 1fr/);
     assert.match(result.css, /object-fit: contain/);
     assert.match(result.css, /grid-column: 1/);
@@ -214,16 +217,16 @@ test('AI cannot override image proportions or position', async () => {
 
 test('editorial CSS cannot place or crop images or create drop caps', async () => {
     const malicious = [
-        '[data-cmsblock="demo"] { display: flex; grid-template-columns: 4fr 1fr; color: #123; }',
-        '[data-cmsblock="demo"] img { object-fit: cover; height: 100px; width: 100%; }',
-        '[data-cmsblock="demo"] .cmsblock-copy::first-letter { font-size: 5rem; float: left; }',
-        '[data-cmsblock="demo"] .cmsblock-copy { font-size: 8px; }',
+        `${scope} { display: flex; grid-template-columns: 4fr 1fr; color: #123; }`,
+        `${scope} img { object-fit: cover; height: 100px; width: 100%; }`,
+        `${scope} .cmsblock-copy::first-letter { font-size: 5rem; float: left; }`,
+        `${scope} .cmsblock-copy { font-size: 8px; }`,
     ].join('\n');
     const gen = createOpenAiGenerator({
         apiKey: 'test', model: 'test-model',
         fetcher: fake({html: '<h1>Unrequested</h1>', css: malicious}) as typeof fetch,
     });
-    const result = await gen(draft('Precisely this text'));
+    const result = await gen(draft('Precisely this text'), id);
     assert.doesNotMatch(result.css, /object-fit: cover|height: 100px|font-size: 8px|4fr 1fr|font-size: 5rem/);
     assert.match(result.css, /object-fit: contain/);
     assert.match(result.css, /grid-column: 1/);
