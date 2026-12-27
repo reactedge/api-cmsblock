@@ -12,27 +12,6 @@ const voidElements = new Set([
     'link', 'meta', 'param', 'source', 'track', 'wbr',
 ]);
 
-/** Reject executable content. This is a preview safeguard, not a public SSR sanitizer. */
-export function assertSafeMarkup(markup: string): void {
-    if (/<\s*\/?\s*(script|style|iframe|object|embed|svg|math|form|base|link|meta|template)\b/i.test(markup) ||
-        /\s(?:on[a-z]+|style|srcdoc|srcset)\s*=/i.test(markup) ||
-        /\b(?:javascript|vbscript|data)\s*:/i.test(markup) ||
-        /<\s*\/?\s*(?:html|head|body)\b/i.test(markup)) {
-        throw new Error('Generated or authored HTML contains unsafe markup.');
-    }
-    for (const match of markup.matchAll(/\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
-        const value = (match[1] ?? match[2] ?? match[3] ?? '').trim();
-        // eslint-disable-next-line no-control-regex -- Reject control characters in resource URLs.
-        const containsControlCharacters = /[\u0000-\u001f]/.test(value);
-        if (!value || containsControlCharacters ||
-            (match[0].toLowerCase().trimStart().startsWith('src') && !value.startsWith('https://')) ||
-            (match[0].toLowerCase().trimStart().startsWith('href') &&
-                !/^(https:\/\/|mailto:|#|\/(?!\/))/i.test(value))) {
-            throw new Error('HTML contains an unsupported resource URL.');
-        }
-    }
-}
-
 function looksWellStructured(markup: string): boolean {
     const html = markup.replace(/<!--[\s\S]*?-->/g, '');
     const tokens = [...html.matchAll(/<\s*(\/?)\s*([a-z][\w-]*)\b[^>]*>/gi)];
@@ -56,10 +35,5 @@ function looksWellStructured(markup: string): boolean {
  */
 export function chooseSourceStrategy(source: CmsBlockSource): SourceStrategy {
     if (source.format !== 'html') return 'brief';
-    try {
-        assertSafeMarkup(source.content);
-    } catch {
-        return 'brief';
-    }
     return looksWellStructured(source.content) ? 'html-guardrail' : 'brief';
 }

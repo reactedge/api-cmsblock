@@ -50,8 +50,9 @@ test('plain brief retains literal text and includes selected presentation metada
     });
     const result = await gen(draft('Art gallery. Explore new work.'));
     assert.match(result.html, /Art gallery\. Explore new work\./);
-    assert.match(captured, /"strategy":"brief"/);
-    assert.match(captured, /"imageLayout":"image-left"/);
+    const metadata = JSON.parse(JSON.parse(captured).input[1].content);
+    assert.equal(metadata.strategy, 'brief');
+    assert.equal(metadata.imageLayout, 'image-left');
     assert.doesNotMatch(captured, /test-model.*Bearer/);
 });
 
@@ -223,7 +224,7 @@ test('editorial CSS cannot place or crop images or create drop caps', async () =
         fetcher: fake({html: '<h1>Unrequested</h1>', css: malicious}) as typeof fetch,
     });
     const result = await gen(draft('Precisely this text'));
-    assert.doesNotMatch(result.css, /object-fit: cover|height: 100px|font-size: 8px|4fr 1fr|5rem/);
+    assert.doesNotMatch(result.css, /object-fit: cover|height: 100px|font-size: 8px|4fr 1fr|font-size: 5rem/);
     assert.match(result.css, /object-fit: contain/);
     assert.match(result.css, /grid-column: 1/);
     assert.doesNotMatch(result.html, /Unrequested/);

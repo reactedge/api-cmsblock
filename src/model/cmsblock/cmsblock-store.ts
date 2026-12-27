@@ -1,6 +1,7 @@
+import {cleanHtml} from './html';
 import {generateBlock, validateDraft} from './generator';
 import {CmsBlockWorkflowError} from './errors';
-import type {CmsBlockRecord, CmsBlockDraft, CmsBlockRevision} from './types';
+import type {CmsBlockId, CmsBlockRecord, CmsBlockDraft, CmsBlockRevision} from './types';
 import type {BlockGenerator} from './ai-generator';
 import {CmsBlockPersistence} from './store/persistence';
 import {CmsBlockRevisionStore} from './store/revisions';
@@ -9,8 +10,12 @@ export class CmsBlockStore {
     private readonly persistence: CmsBlockPersistence;
     private readonly revisions: CmsBlockRevisionStore;
 
-    constructor(directory: string, private readonly generator: BlockGenerator = async draft => generateBlock(draft)) {
-        this.persistence = new CmsBlockPersistence(directory);
+    constructor(
+        directory: string,
+        private readonly generator: BlockGenerator = async draft => generateBlock(draft),
+        private readonly id: CmsBlockId = 'demo',
+    ) {
+        this.persistence = new CmsBlockPersistence(directory, id);
         this.revisions = new CmsBlockRevisionStore(this.persistence);
     }
 
@@ -21,7 +26,7 @@ export class CmsBlockStore {
     save(input: unknown): Promise<CmsBlockRecord> {
         const draft: CmsBlockDraft = validateDraft(input);
         return this.persistence.mutate(current => ({
-            id: 'demo',
+            id: this.id,
             ...draft,
             revision: current?.revision ?? 0,
             pending: null,
@@ -29,23 +34,30 @@ export class CmsBlockStore {
         }));
     }
 
-    async generate(): Promise<CmsBlockRecord> {
+    manual(): Promise<CmsBlockRecord> {
+        return this.prepare(async draft => generateBlock(draft));
+    }
+
+    generate(): Promise<CmsBlockRecord> {
+        return this.prepare(this.generator);
+    }
+
+    private async prepare(generator: BlockGenerator): Promise<CmsBlockRecord> {
         const current = await this.get();
         if (!current) throw new CmsBlockWorkflowError('Save the source content before generating.');
         const draft = validateDraft(current);
-        const expected = JSON.stringify({source: current.source, templateId: current.templateId, layoutId: draft.layoutId});
-        const generated = await this.generator(draft);
+        const generated = await generator(draft);
+        // The existing styling prompt uses a fixed selector. Bind it to this block before review.
+        const html = cleanHtml(generated.html, this.id);
+        const css = generated.css.replaceAll('[data-cmsblock="demo"]', `[data-cmsblock="${this.id}"]`);
         return this.persistence.mutate(latest => {
-            if (!latest || JSON.stringify({
-                source: latest.source, templateId: latest.templateId,
-                layoutId: validateDraft(latest).layoutId,
-            }) !== expected) {
+            if (!latest || JSON.stringify(validateDraft(latest)) !== JSON.stringify(draft)) {
                 throw new CmsBlockWorkflowError('Source changed while generating. Save and generate again.');
             }
             const revision = latest.revision + 1;
             return {
                 ...latest, revision,
-                pending: {...generated, templateId: draft.templateId, layoutId: draft.layoutId, revision, status: 'inreview'},
+                pending: {html, css, templateId: draft.templateId, layoutId: draft.layoutId, revision, status: 'inreview'},
             };
         });
     }
