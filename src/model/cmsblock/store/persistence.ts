@@ -1,14 +1,14 @@
 import {readFile, mkdir, rename, writeFile, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import type {CmsBlockRecord} from '../types';
+import type {CmsBlockId, CmsBlockRecord} from '../types';
 
 export class CmsBlockPersistence {
     private readonly file: string;
     private queue: Promise<unknown> = Promise.resolve();
 
-    constructor(private readonly directory: string) {
-        this.file = join(directory, 'demo.json');
+    constructor(private readonly directory: string, readonly id: CmsBlockId) {
+        this.file = join(directory, `${id}.json`);
     }
 
     async get(): Promise<CmsBlockRecord | null> {
@@ -31,7 +31,7 @@ export class CmsBlockPersistence {
             }
             const next = change(current);
             await mkdir(this.directory, {recursive: true});
-            const tmp = join(this.directory, '.demo-' + randomUUID() + '.tmp');
+            const tmp = join(this.directory, `.${this.id}-${randomUUID()}.tmp`);
             try {
                 await writeFile(tmp, JSON.stringify(next, null, 2) + '\n', {flag: 'wx', mode: 0o600});
                 await rename(tmp, this.file);

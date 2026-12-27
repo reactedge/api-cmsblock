@@ -1,12 +1,13 @@
-# CMSBlock — first iteration
+# CMSBlock
 
 This service was scaffolded from Operational Intelligence's `create_server`
 MCP template, like ReactEdge's ListingRecord service. It uses Express,
 TypeScript, request/route OpenTelemetry spans and separate access, controller,
 routes, and model layers.
 
-This **development-only** iteration supports a single block, `demo`,
-with a deterministic generator (not an AI model).
+The development service supports `home-banner`, `region` and the existing
+`demo` block. Each has its own saved source, pending review and publication.
+Manual editing works without a provider or key.
 
 ## Start locally
 
@@ -23,24 +24,47 @@ For local development, start the CMSBlock widget separately:
 npm --prefix widgets/cmsblock dev
 ```
 
-The widget uses `http://127.0.0.1:4191/cmsblock/blocks/demo` by default.
-Set `VITE_CMSBLOCK_URL` to override the service origin.
+The widget selects the block by ID. Its runtime integration supplies the service origin.
 
 ## API
 
 | Method | Path | Action |
 | --- | --- | --- |
 | GET | `/cmsblock/status` | Scaffold status |
-| GET | `/cmsblock/blocks/demo` | Read saved block |
-| PUT | `/cmsblock/blocks/demo` | Save source, style and layout |
-| POST | `/cmsblock/blocks/demo/generate` | Generate a revision for review |
-| POST | `/cmsblock/blocks/demo/approve` | Publish the pending revision |
-| POST | `/cmsblock/blocks/demo/reject` | Discard the pending revision |
+| GET | `/cmsblock/blocks/:id` | Read saved block |
+| PUT | `/cmsblock/blocks/:id` | Save source, style and layout |
+| POST | `/cmsblock/blocks/:id/manual` | Prepare a revision locally for review |
+| POST | `/cmsblock/blocks/:id/generate` | Explicitly request the configured generator |
+| PUT | `/cmsblock/blocks/:id/pending` | Edit pending HTML and scoped CSS |
+| GET | `/cmsblock/blocks/:id/published` | Read the approved revision |
+| POST | `/cmsblock/blocks/:id/approve` | Publish the pending revision |
+| POST | `/cmsblock/blocks/:id/reject` | Discard the pending revision |
 
 Source content remains separate from pending and approved HTML/CSS. New
 drafts do not change the approved revision until approval. The JSON store
-uses `data/demo.json` by default and is compatible with the old prototype.
+uses `data/<id>.json` by default.
 The generator supports three editorial styles and three image arrangements.
+
+Example request body for `PUT /cmsblock/blocks/home-banner`
+
+```json
+{
+  "source": {
+    "eyebrow": "New",
+    "title": "Explore our coastline",
+    "format": "html",
+    "content": "<p>Discover <strong>local beaches</strong>.</p>"
+  },
+  "image": {"src": "https://example.com/beach.jpg", "alt": "A sandy beach"},
+  "layoutId": "image-left",
+  "templateId": "editorial"
+}
+```
+
+Eyebrow and title are optional plain text up to 500 characters each.
+Use `image-left` or `image-right` to place the supplied HTTPS image.
+The server filters HTML on save and review using the tag, attribute and
+URL allowlists in `src/model/cmsblock/html.ts`.
 
 Set `PORT`, `CMSBLOCK_DATA_DIR`, `FRONTEND_URL` (comma-separated CORS
 origins), `OTEL_HOST`, and `OTEL_SERVICE_NAME` as needed.
@@ -60,14 +84,8 @@ Run these checks locally when changing the service. To verify startup, call
 
 **Do not expose this API to the public internet.** It has no authentication,
 authorization or rate limiting. It listens on loopback by default; CORS is
-not an authentication mechanism. The deterministic generator converts
-supplied HTML to escaped text and retains up to three HTTPS image URLs;
-it does not preserve arbitrary HTML or interpret style reference images.
-Draft and review previews remain sandboxed in an iframe. Approved content is
-rendered inline in view mode and SSR. Current HTML/CSS validation is an
-initial guard, not a complete sanitizer, so keep this unauthenticated API
-private. Telemetry exporter delivery is not covered by the current HTTP
-lifecycle test.
+not an authentication mechanism. Keep this development service private.
+Telemetry exporter delivery is not covered by the HTTP lifecycle test.
 
 ## AI-assisted generation (opt in)
 
@@ -90,11 +108,9 @@ never selected silently.
 
 The key must never be placed in the widget or bundled frontend assets.
 
-The generation mode is chosen from the source:
-- Plain text, incomplete HTML, or unstructured snippets are treated as loose briefs.
-  AI is allowed to design semantic HTML and CSS.
-- Balanced semantic HTML is treated as a structural guardrail. The server
-  retains the submitted HTML verbatim and uses AI only for its scoped styling.
+Only the explicit `/generate` action can call the provider. The service owns
+the markup and accepts scoped styling from the provider. The local `/manual`
+action always uses the built-in styles.
 
 Generated content enters the existing pending review state. Nothing is
 published without approval; provider errors leave the published revision intact.

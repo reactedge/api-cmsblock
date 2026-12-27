@@ -4,9 +4,7 @@ import type {CmsBlockStore} from '../model/cmsblock/cmsblock-store';
 import type {Operation} from '../observability/operation';
 
 export class CmsBlockHandler {
-    private store(res: Response): CmsBlockStore {
-        return res.app.locals.cmsblocks as CmsBlockStore;
-    }
+    constructor(private readonly store: CmsBlockStore) {}
 
     private async handle(res: Response, run: () => Promise<unknown>): Promise<void> {
         const operation = res.locals.routeOperation as Operation;
@@ -30,23 +28,26 @@ export class CmsBlockHandler {
     }
 
     get = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).get());
+        this.handle(res, () => this.store.get());
 
     save = (req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).save(req.body));
+        this.handle(res, () => this.store.save(req.body));
+
+    manual = (_req: Request, res: Response): Promise<void> =>
+        this.handle(res, () => this.store.manual());
 
     generate = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).generate());
+        this.handle(res, () => this.store.generate());
 
     updatePending = (req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).updatePending(req.body));
+        this.handle(res, () => this.store.updatePending(req.body));
 
     approve = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).approve());
+        this.handle(res, () => this.store.approve());
 
     reject = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).reject());
+        this.handle(res, () => this.store.reject());
 
     published = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store(res).published());
+        this.handle(res, () => this.store.published());
 }

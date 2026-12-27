@@ -32,10 +32,6 @@ function validateDeclaration(declaration: Declaration): void {
         'text-decoration', 'text-decoration-color', 'text-align',
         'border-color', 'border-style', 'border-width',
     ]);
-    if (DISALLOWED_PROPS.test(name) || !permitted.has(name)) {
-        declaration.remove();
-        return;
-    }
     const value = declaration.value;
     // eslint-disable-next-line no-control-regex -- Reject control characters in untrusted CSS values.
     const containsControlCharacters = /[\\<>\u0000-\u0008\u000e-\u001f]/.test(value);
@@ -45,6 +41,9 @@ function validateDeclaration(declaration: Declaration): void {
         /(?:url|image-set|expression)\s*\(/i.test(value) ||
         containsControlCharacters) {
         throw new CmsBlockCssError('AI CSS contains unsupported declarations.');
+    }
+    if (DISALLOWED_PROPS.test(name) || !permitted.has(name)) {
+        declaration.remove();
     }
 }
 

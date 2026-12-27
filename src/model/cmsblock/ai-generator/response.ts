@@ -7,9 +7,19 @@ export class CmsBlockGenerationError extends Error {
     }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
+
+function providerCode(payload: unknown): string {
+    if (!isRecord(payload) || !isRecord(payload.error)) return '';
+    const {code, type} = payload.error;
+    const raw = typeof code === 'string' ? code : type;
+    return typeof raw === 'string' && /^[a-z][a-z0-9_]{0,99}$/i.test(raw) ? ', ' + raw : '';
+}
+
 function extractOutputText(payload: unknown): string {
-    if (typeof payload !== 'object' || !payload || !('output' in payload) ||
-        !Array.isArray(payload.output)) {
+    if (!isRecord(payload) || !Array.isArray(payload.output)) {
         throw new CmsBlockGenerationError('AI returned an invalid response.');
     }
     for (const item of payload.output) {
@@ -24,18 +34,7 @@ function extractOutputText(payload: unknown): string {
 export class OpenAiResponseParser {
     async readCss(response: Response): Promise<string> {
         if (!response.ok) {
-            let code: string | undefined;
-            try {
-                const payload: unknown = await response.json();
-                if (payload && typeof payload === 'object' && 'error' in payload &&
-                    payload.error && typeof payload.error === 'object') {
-                    const error = payload.error as {code?: unknown; type?: unknown};
-                    const raw = typeof error.code === 'string' ? error.code :
-                        typeof error.type === 'string' ? error.type : '';
-                    if (/^[a-z][a-z0-9_]{0,99}$/i.test(raw)) code = raw;
-                }
-            } catch { /* An error response may not contain JSON. */ }
-            const detail = code ? ', ' + code : '';
+            const detail = providerCode(await response.json().catch(() => undefined));
             throw new CmsBlockGenerationError(
                 'AI generation failed (HTTP ' + response.status + detail + ').'
             );

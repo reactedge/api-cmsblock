@@ -1,12 +1,12 @@
 import {parse} from 'postcss';
 import {CmsBlockWorkflowError, CmsBlockValidationError} from '../errors';
-import {assertSafeMarkup} from '../source-policy';
-import type {CmsBlockRecord} from '../types';
+import {cleanHtml} from '../html';
+import type {CmsBlockId, CmsBlockRecord} from '../types';
 import type {CmsBlockPersistence} from './persistence';
 
 type PendingRevisionInput = {html: string; css: string; revision: number};
 
-function validatePendingRevision(input: unknown): PendingRevisionInput {
+function validatePendingRevision(input: unknown, id: CmsBlockId): PendingRevisionInput {
     if (!input || typeof input !== 'object') throw new CmsBlockValidationError('Invalid revision.');
     const data = input as Record<string, unknown>;
     if (typeof data.html !== 'string' || typeof data.css !== 'string' ||
@@ -14,10 +14,14 @@ function validatePendingRevision(input: unknown): PendingRevisionInput {
         data.html.length > 100_000 || !data.css.trim() || data.css.length > 25_000) {
         throw new CmsBlockValidationError('Invalid HTML, CSS or revision.');
     }
-    try { assertSafeMarkup(data.html); }
-    catch { throw new CmsBlockValidationError('Unsafe HTML.'); }
+    validateStyles(data.css, id);
+    return {html: cleanHtml(data.html, id), css: data.css, revision: data.revision as number};
+}
+
+function validateStyles(css: string, id: CmsBlockId): void {
+    if (/<\/style/i.test(css)) throw new CmsBlockValidationError('Unsafe CSS.');
     let stylesheet: ReturnType<typeof parse>;
-    try { stylesheet = parse(data.css); }
+    try { stylesheet = parse(css); }
     catch { throw new CmsBlockValidationError('Invalid CSS.'); }
     let rules = 0;
     stylesheet.walk(node => {
@@ -26,7 +30,7 @@ function validatePendingRevision(input: unknown): PendingRevisionInput {
         if (node.type === 'rule') {
             rules++;
             if (node.selectors.some(selector =>
-                !selector.trim().startsWith('[data-cmsblock="demo"]') || /[+~\\]/.test(selector))) {
+                !selector.trim().startsWith(`[data-cmsblock="${id}"]`) || /[+~\\]/.test(selector))) {
                 throw new CmsBlockValidationError('CSS must stay scoped to CMSBlock.');
             }
         }
@@ -35,14 +39,13 @@ function validatePendingRevision(input: unknown): PendingRevisionInput {
         }
     });
     if (!rules) throw new CmsBlockValidationError('CSS contains no rules.');
-    return {html: data.html, css: data.css, revision: data.revision as number};
 }
 
 export class CmsBlockRevisionStore {
     constructor(private readonly persistence: CmsBlockPersistence) {}
 
     updatePending(input: unknown): Promise<CmsBlockRecord> {
-        const revision = validatePendingRevision(input);
+        const revision = validatePendingRevision(input, this.persistence.id);
         return this.persistence.mutate(current => {
             if (!current?.pending) throw new CmsBlockWorkflowError('No pending draft to edit.');
             if (current.pending.revision !== revision.revision)

@@ -1,6 +1,8 @@
+export const blockIds = ['home-banner', 'region', 'demo'] as const;
+export type CmsBlockId = typeof blockIds[number];
 export type CmsBlockTemplateId = 'editorial' | 'feature' | 'promotion';
 export type CmsBlockLayoutId = 'image-above' | 'image-left' | 'image-right';
-export type CmsBlockSource = {format: 'text' | 'html'; content: string};
+export type CmsBlockSource = {format: 'text' | 'html'; content: string; eyebrow?: string; title?: string};
 export type CmsBlockImage = {src: string; alt: string};
 export type CmsBlockDraft = {
     source: CmsBlockSource;
@@ -18,7 +20,7 @@ export type CmsBlockRevision = {
     layoutId?: CmsBlockLayoutId;
 };
 export type CmsBlockRecord = {
-    id: 'demo';
+    id: CmsBlockId;
     source: CmsBlockSource;
     templateId: CmsBlockTemplateId;
     layoutId?: CmsBlockLayoutId; // Legacy persisted records have no layoutId.
