@@ -2,7 +2,7 @@ export const blockIds = ['home-banner', 'region', 'florist-banner', 'florist-reg
 export type CmsBlockId = typeof blockIds[number];
 export type CmsBlockTemplateId = 'editorial' | 'feature' | 'promotion';
 export type CmsBlockLayoutId = 'image-above' | 'image-left' | 'image-right';
-export type CmsBlockLink = {label: string; href: string};
+export type CmsBlockLink = {label: string; href: string; className?: string};
 export type CmsBlockSource = {
     format: 'text' | 'html';
     content: string;

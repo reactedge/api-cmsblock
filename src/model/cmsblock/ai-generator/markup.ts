@@ -9,7 +9,10 @@ function escapeHtml(value: string): string {
 
 function renderLinks(links?: CmsBlockLink[]): string {
     if (!links?.length) return '';
-    const anchors = links.map(({href, label}) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`);
+    const anchors = links.map(({href, label, className}, index) => {
+        const linkClass = className ?? `cmsblock-cta-${index + 1}`;
+        return `<a href="${escapeHtml(href)}" class="${escapeHtml(linkClass)}">${escapeHtml(label)}</a>`;
+    });
     return `<p class="cmsblock-links">${anchors.join(' ')}</p>`;
 }
 

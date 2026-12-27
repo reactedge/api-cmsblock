@@ -183,7 +183,7 @@ test('florist blocks publish their own copy, root-relative images and escaped li
             image: {src: '/5409710.webp', alt: 'Florist'},
             source: {
                 format: 'html', content: '<p>Our story</p>',
-                links: [{label: 'Talk to <a> florist', href: '/contact?from=story&lang=en'}],
+                links: [{label: 'Talk to <a> florist', href: '/contact?from=story&lang=en', className: 'cmsblock-cta-contact'}],
             },
         };
         const region = {
@@ -202,9 +202,10 @@ test('florist blocks publish their own copy, root-relative images and escaped li
         const story = (await request('/published', 'GET', undefined, 'florist-banner')).data.html;
         assert.match(story, /src="\/5409710.webp" alt="Florist"/);
         assert.ok(story.includes('<p>Our story</p><p class="cmsblock-links">' +
-            '<a href="/contact?from=story&amp;lang=en">Talk to &lt;a&gt; florist</a></p>'));
+            '<a href="/contact?from=story&amp;lang=en" class="cmsblock-cta-contact">Talk to &lt;a&gt; florist</a></p>'));
         const delivery = (await request('/published', 'GET', undefined, 'florist-region')).data.html;
-        assert.ok(delivery.includes('<a href="#areas">Postcode</a> <a href="https://example.com/shop">Order</a>'));
+        assert.ok(delivery.includes('<a href="#areas" class="cmsblock-cta-1">Postcode</a> ' +
+            '<a href="https://example.com/shop" class="cmsblock-cta-2">Order</a>'));
         assert.doesNotMatch(delivery, /<img|Our story/);
     });
 });
@@ -224,4 +225,22 @@ test('rejects invalid link collections and unsafe image or link references', () 
     }
     const content = '<img src="/flower.webp"><img src="//other.test"><a href="/&#92;example.com">link</a>';
     assert.equal(validateDraft({...draft, source: {...source, content}}).source.content, '<img src="/flower.webp" /><a>link</a>');
+});
+
+test('CTA classes are optional, single scoped names with at most 50 suffix characters', () => {
+    const link = {label: 'Order', href: '/order'};
+    const validate = (className: unknown) => validateDraft({
+        templateId: 'feature', source: {format: 'text', content: 'Flowers', links: [{...link, className}]},
+    });
+    for (const blank of [undefined, '', '  ']) {
+        const draft = validate(blank);
+        assert.deepEqual(draft.source.links, [link]);
+        assert.match(generateBlock(draft).html, /class="cmsblock-cta-1"/);
+    }
+    const longest = 'cmsblock-cta-1_' + 'a'.repeat(48);
+    assert.equal(validate(longest).source.links?.[0].className, longest);
+    for (const invalid of [null, 3, 'button', 'cmsblock-cta-', 'cmsblock-cta-_bad', 'cmsblock-cta-A',
+        'cmsblock-cta-a b', 'cmsblock-cta-a" onclick="bad()', longest + 'b']) {
+        assert.throws(() => validate(invalid), /link class/);
+    }
 });

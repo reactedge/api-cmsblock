@@ -21,12 +21,20 @@ const validImage = (value: unknown): value is {src: string; alt: string} => {
     return isRecord(value) && validReference(value.src) && typeof value.alt === 'string' && value.alt.length <= 500;
 };
 
+function readLinkClass(value: unknown): string | undefined {
+    if (value === undefined || (typeof value === 'string' && !value.trim())) return undefined;
+    if (typeof value !== 'string' || !/^cmsblock-cta-[a-z0-9][a-z0-9_-]{0,49}$/.test(value))
+        throw new CmsBlockValidationError('Provide a link class beginning with cmsblock-cta- and a valid suffix.');
+    return value;
+}
+
 function readLink(link: unknown): CmsBlockLink {
     if (!isRecord(link) || typeof link.label !== 'string' || !link.label.trim() ||
         link.label.length > 500 || !validReference(link.href, true)) {
         throw new CmsBlockValidationError('Provide a link label and a valid HTTPS URL, site path or fragment.');
     }
-    return {label: link.label, href: link.href};
+    const className = readLinkClass(link.className);
+    return {label: link.label, href: link.href, ...(className && {className})};
 }
 
 function readLinks(links: unknown): CmsBlockLink[] | undefined {
