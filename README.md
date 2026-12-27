@@ -5,8 +5,9 @@ MCP template, like ReactEdge's ListingRecord service. It uses Express,
 TypeScript, request/route OpenTelemetry spans and separate access, controller,
 routes, and model layers.
 
-The development service supports `home-banner`, `region`, `florist-banner`,
-`florist-region` and the existing `demo` block. Each has its own saved source, pending review and publication.
+Each block ID has its own saved source, pending review and publication.
+IDs are case-sensitive and accept 1–80 ASCII letters, digits, underscores
+or hyphens, beginning with a letter or digit. Save a draft to create a block.
 Manual editing works without a provider or key.
 
 ## Start locally

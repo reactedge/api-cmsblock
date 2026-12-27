@@ -3,13 +3,15 @@ import {CmsBlockValidationError, CmsBlockWorkflowError} from '../model/cmsblock/
 import type {CmsBlockStore} from '../model/cmsblock/cmsblock-store';
 import type {Operation} from '../observability/operation';
 
-export class CmsBlockHandler {
-    constructor(private readonly store: CmsBlockStore) {}
+type BlockRequest = Request<{id: string}>;
 
-    private async handle(res: Response, run: () => Promise<unknown>): Promise<void> {
+export class CmsBlockHandler {
+    constructor(private readonly storeFor: (id: string) => CmsBlockStore) {}
+
+    private async handle(req: BlockRequest, res: Response, run: (store: CmsBlockStore) => Promise<unknown>): Promise<void> {
         const operation = res.locals.routeOperation as Operation;
         try {
-            const result = await run();
+            const result = await run(this.storeFor(req.params.id));
             if (result === null) {
                 operation.complete(404);
                 res.status(404).json({error: 'Block not created yet.'});
@@ -27,27 +29,27 @@ export class CmsBlockHandler {
         }
     }
 
-    get = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store.get());
+    get = (req: BlockRequest, res: Response): Promise<void> =>
+        this.handle(req, res, store => store.get());
 
-    save = (req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store.save(req.body));
+    save = (req: BlockRequest, res: Response): Promise<void> =>
+        this.handle(req, res, store => store.save(req.body));
 
-    manual = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store.manual());
+    manual = (req: BlockRequest, res: Response): Promise<void> =>
+        this.handle(req, res, store => store.manual());
 
-    generate = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store.generate());
+    generate = (req: BlockRequest, res: Response): Promise<void> =>
+        this.handle(req, res, store => store.generate());
 
-    updatePending = (req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store.updatePending(req.body));
+    updatePending = (req: BlockRequest, res: Response): Promise<void> =>
+        this.handle(req, res, store => store.updatePending(req.body));
 
-    approve = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store.approve());
+    approve = (req: BlockRequest, res: Response): Promise<void> =>
+        this.handle(req, res, store => store.approve());
 
-    reject = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store.reject());
+    reject = (req: BlockRequest, res: Response): Promise<void> =>
+        this.handle(req, res, store => store.reject());
 
-    published = (_req: Request, res: Response): Promise<void> =>
-        this.handle(res, () => this.store.published());
+    published = (req: BlockRequest, res: Response): Promise<void> =>
+        this.handle(req, res, store => store.published());
 }

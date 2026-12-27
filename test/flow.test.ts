@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import type {Server} from 'node:http';
 import express from 'express';
+import {CmsBlockPersistence} from '../src/model/cmsblock/store/persistence';
 import {CmsBlockStore} from '../src/model/cmsblock/cmsblock-store';
 import {generateBlock, validateDraft} from '../src/model/cmsblock/generator';
 
@@ -114,7 +115,6 @@ test('legacy validation, HTML escaping and style-layout combinations', () => {
 test('independent manual revisions persist all fields without calling the configured generator', async () => {
     let calls = 0;
     await withService(async (request, directory) => {
-        assert.equal((await request('', 'PUT', {}, 'unknown')).status, 404);
         for (const id of ['home-banner', 'region'] as const) {
             const layoutId = id === 'home-banner' ? 'image-left' : 'image-right';
             const draft = {
@@ -243,4 +243,44 @@ test('CTA classes are optional, single scoped names with at most 50 suffix chara
         'cmsblock-cta-a b', 'cmsblock-cta-a" onclick="bad()', longest + 'b']) {
         assert.throws(() => validate(invalid), /link class/);
     }
+});
+
+test('new block IDs publish independently and serialize concurrent revisions', async () => {
+    await withService(async request => {
+        const id = '7Shop_sale-42';
+        const second = 'a'.repeat(80);
+        const draft = {source: {format: 'html', content: '<p>Sale</p>'}, templateId: 'promotion'};
+        assert.equal((await request('', 'GET', undefined, id)).status, 404);
+        assert.equal((await request('', 'PUT', {...draft, id: second}, id)).data.id, id);
+        const other = await request('', 'PUT', draft, second);
+        assert.equal(other.data.id, second);
+        const reviews = await Promise.all(Array.from({length: 6}, () => request('/manual', 'POST', undefined, id)));
+        assert.deepEqual(reviews.map(review => review.data.revision).sort(), [1, 2, 3, 4, 5, 6]);
+        const pending = (await request('', 'GET', undefined, id)).data.pending;
+        assert.ok(pending.html.includes(`data-cmsblock="${id}"`));
+        assert.ok(pending.css.includes(`[data-cmsblock="${id}"]`));
+        const html = pending.html.replace('Sale', 'Weekend sale');
+        assert.equal((await request('/pending', 'PUT', {...pending, html}, id)).status, 200);
+        assert.equal((await request('/approve', 'POST', undefined, id)).status, 200);
+        const published = await request('/published', 'GET', undefined, id);
+        assert.equal(published.data.html, html);
+        assert.equal(published.data.revision, 6);
+        assert.deepEqual(await request('', 'GET', undefined, second), other);
+        assert.equal((await request('/published', 'GET', undefined, second)).status, 404);
+    });
+});
+
+test('rejects invalid IDs before accessing storage from HTTP or direct callers', async () => {
+    await withService(async (request, directory) => {
+        const draft = {source: {format: 'text', content: 'Sale'}, templateId: 'feature'};
+        for (const id of ['../demo', 'a/b', 'a\\b', '-start', '_start', 'x.y', 'a b', 'a'.repeat(81)]) {
+            assert.throws(() => new CmsBlockPersistence(directory, id), /identifier/);
+            assert.throws(() => new CmsBlockStore(directory, undefined, id), /identifier/);
+            const result = await request('', 'PUT', draft, encodeURIComponent(id));
+            assert.equal(result.status, 400);
+            assert.match(result.data.error, /identifier/);
+        }
+        assert.throws(() => new CmsBlockPersistence(directory, ''), /identifier/);
+        assert.equal((await request('', 'GET', undefined, 'demo')).status, 404);
+    });
 });
