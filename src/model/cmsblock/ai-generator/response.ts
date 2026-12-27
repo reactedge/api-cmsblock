@@ -1,3 +1,4 @@
+import type {CmsBlockId} from '../types';
 import {validateGeneratedCss} from '../css-policy';
 
 export class CmsBlockGenerationError extends Error {
@@ -32,7 +33,7 @@ function extractOutputText(payload: unknown): string {
 }
 
 export class OpenAiResponseParser {
-    async readCss(response: Response): Promise<string> {
+    async readCss(response: Response, id: CmsBlockId): Promise<string> {
         if (!response.ok) {
             const detail = providerCode(await response.json().catch(() => undefined));
             throw new CmsBlockGenerationError(
@@ -51,6 +52,6 @@ export class OpenAiResponseParser {
             !('css' in parsed) || typeof parsed.css !== 'string') {
             throw new CmsBlockGenerationError('AI returned an incomplete design.');
         }
-        return validateGeneratedCss(parsed.css);
+        return validateGeneratedCss(parsed.css, id);
     }
 }

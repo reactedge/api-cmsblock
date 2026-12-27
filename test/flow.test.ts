@@ -11,7 +11,7 @@ import {CmsBlockPersistence} from '../src/model/cmsblock/store/persistence';
 import {CmsBlockStore} from '../src/model/cmsblock/cmsblock-store';
 import {generateBlock, validateDraft} from '../src/model/cmsblock/generator';
 
-type RequestBlock = (suffix: string, method: string, body?: unknown, id?: string) =>
+type RequestBlock = (suffix: string, method: string, body: unknown, id: string) =>
     Promise<{status: number; data: Awaited<ReturnType<Response['json']>>}>;
 
 async function withService(run: (request: RequestBlock, directory: string) => Promise<void>, generator?: BlockGenerator) {
@@ -36,7 +36,7 @@ async function withService(run: (request: RequestBlock, directory: string) => Pr
         const addr = server.address();
         assert.ok(addr && typeof addr !== 'string');
         const base = `http://127.0.0.1:${addr.port}/cmsblock/blocks/`;
-        const request: RequestBlock = async (suffix, method, body, id = 'demo') => {
+        const request: RequestBlock = async (suffix, method, body, id) => {
             const response = await fetch(base + id + suffix, {
                 method, headers: {'Content-Type': 'application/json'},
                 ...(body === undefined ? {} : {body: JSON.stringify(body)}),
@@ -51,7 +51,9 @@ async function withService(run: (request: RequestBlock, directory: string) => Pr
 }
 
 test('legacy CMSBlock routes preserve the author -> review -> publish lifecycle', async () => {
-    await withService(async request => {
+    await withService(async send => {
+        const id = 'Life_13';
+        const request = (suffix: string, method: string, body?: unknown) => send(suffix, method, body, id);
         assert.equal((await request('', 'GET')).status, 404);
         const draft = {
             source: {format: 'html', content: '<h2>Welcome</h2><p>Our collection</p><img src="https://example.com/art.jpg" alt="Art">'},
@@ -67,8 +69,8 @@ test('legacy CMSBlock routes preserve the author -> review -> publish lifecycle'
         assert.match(review.data.pending.html, /cmsblock-layout--image-right/);
         assert.equal(review.data.published, null);
 
-        const revisedHtml = '<section data-cmsblock="demo"><h2>Manually refined</h2></section>';
-        const revisedCss = '[data-cmsblock="demo"] h2 { font-size: 1.5rem; }';
+        const revisedHtml = `<section data-cmsblock="${id}"><h2>Manually refined</h2></section>`;
+        const revisedCss = `[data-cmsblock="${id}"] h2 { font-size: 1.5rem; }`;
         const manual = await request('/pending', 'PUT', {
             revision: 1, html: revisedHtml, css: revisedCss,
         });
@@ -104,7 +106,7 @@ test('legacy CMSBlock routes preserve the author -> review -> publish lifecycle'
 test('legacy validation, HTML escaping and style-layout combinations', () => {
     const source = {format: 'html' as const,
         content: '<h2>Hello</h2><p>Text</p><script>alert(1)</script><img src="https://example.com/photo.jpg" alt="Art">'};
-    const left = generateBlock({source, templateId: 'promotion', layoutId: 'image-left'});
+    const left = generateBlock({source, templateId: 'promotion', layoutId: 'image-left'}, 'Unit_8');
     assert.match(left.html, /cmsblock-layout--image-left/);
     assert.match(left.html, /https:\/\/example.com\/photo.jpg/);
     assert.doesNotMatch(left.html, /<script/i);
@@ -115,8 +117,8 @@ test('legacy validation, HTML escaping and style-layout combinations', () => {
 test('independent manual revisions persist all fields without calling the configured generator', async () => {
     let calls = 0;
     await withService(async (request, directory) => {
-        for (const id of ['home-banner', 'region'] as const) {
-            const layoutId = id === 'home-banner' ? 'image-left' : 'image-right';
+        for (const id of ['A_1', 'B_2'] as const) {
+            const layoutId = id === 'A_1' ? 'image-left' : 'image-right';
             const draft = {
                 source: {
                     format: 'html', eyebrow: '<b>New</b>', title: id + ' & more',
@@ -138,7 +140,7 @@ test('independent manual revisions persist all fields without calling the config
             assert.ok(html.includes(draft.source.content));
             assert.ok(html.includes('src="' + draft.image.src + '" alt="' + draft.image.alt + '"'));
             assert.ok(css.includes('[data-cmsblock="' + id + '"]'));
-            assert.ok(!css.includes('data-cmsblock="demo"'));
+            assert.deepEqual(new Set([...css.matchAll(/data-cmsblock="([^"]+)"/g)].map(match => match[1])), new Set([id]));
             const edited = await request('/pending', 'PUT', {
                 html: html + '<script>bad()</script>', css, revision: 1,
             }, id);
@@ -150,18 +152,18 @@ test('independent manual revisions persist all fields without calling the config
             assert.deepEqual(reloaded, {...draft, id, revision: 1, pending: null, published: approved.data.published});
             assert.equal((await request('/published', 'GET', undefined, id)).data.html, html);
         }
-        const region = await request('', 'GET', undefined, 'region');
+        const region = await request('', 'GET', undefined, 'B_2');
         const update = await request('', 'PUT', {
             source: {format: 'text', content: 'Changed'}, templateId: 'promotion',
-        }, 'home-banner');
+        }, 'A_1');
         assert.equal(update.data.source.content, 'Changed');
-        assert.deepEqual(await request('', 'GET', undefined, 'region'), region);
+        assert.deepEqual(await request('', 'GET', undefined, 'B_2'), region);
         assert.equal(calls, 0);
-        await request('/generate', 'POST', undefined, 'home-banner');
+        await request('/generate', 'POST', undefined, 'A_1');
         assert.equal(calls, 1);
-    }, async draft => {
+    }, async (draft, id) => {
         calls++;
-        return generateBlock(draft);
+        return generateBlock(draft, id);
     });
 });
 
@@ -193,17 +195,17 @@ test('florist blocks publish their own copy, root-relative images and escaped li
                 links: [{label: 'Postcode', href: '#areas'}, {label: 'Order', href: 'https://example.com/shop'}],
             },
         };
-        for (const [id, draft] of Object.entries({'florist-banner': banner, 'florist-region': region})) {
+        for (const [id, draft] of Object.entries({'T-42': banner, 'T-43': region})) {
             assert.equal((await request('', 'PUT', draft, id)).status, 200);
             assert.equal((await request('/manual', 'POST', undefined, id)).status, 200);
             assert.equal((await request('/approve', 'POST', undefined, id)).status, 200);
             assert.deepEqual((await request('', 'GET', undefined, id)).data.source, draft.source);
         }
-        const story = (await request('/published', 'GET', undefined, 'florist-banner')).data.html;
+        const story = (await request('/published', 'GET', undefined, 'T-42')).data.html;
         assert.match(story, /src="\/5409710.webp" alt="Florist"/);
         assert.ok(story.includes('<p>Our story</p><p class="cmsblock-links">' +
             '<a href="/contact?from=story&amp;lang=en" class="cmsblock-cta-contact">Talk to &lt;a&gt; florist</a></p>'));
-        const delivery = (await request('/published', 'GET', undefined, 'florist-region')).data.html;
+        const delivery = (await request('/published', 'GET', undefined, 'T-43')).data.html;
         assert.ok(delivery.includes('<a href="#areas" class="cmsblock-cta-1">Postcode</a> ' +
             '<a href="https://example.com/shop" class="cmsblock-cta-2">Order</a>'));
         assert.doesNotMatch(delivery, /<img|Our story/);
@@ -235,7 +237,7 @@ test('CTA classes are optional, single scoped names with at most 50 suffix chara
     for (const blank of [undefined, '', '  ']) {
         const draft = validate(blank);
         assert.deepEqual(draft.source.links, [link]);
-        assert.match(generateBlock(draft).html, /class="cmsblock-cta-1"/);
+        assert.match(generateBlock(draft, 'C_3').html, /class="cmsblock-cta-1"/);
     }
     const longest = 'cmsblock-cta-1_' + 'a'.repeat(48);
     assert.equal(validate(longest).source.links?.[0].className, longest);
@@ -273,7 +275,7 @@ test('new block IDs publish independently and serialize concurrent revisions', a
 test('rejects invalid IDs before accessing storage from HTTP or direct callers', async () => {
     await withService(async (request, directory) => {
         const draft = {source: {format: 'text', content: 'Sale'}, templateId: 'feature'};
-        for (const id of ['../demo', 'a/b', 'a\\b', '-start', '_start', 'x.y', 'a b', 'a'.repeat(81)]) {
+        for (const id of ['../Test_9', 'a/b', 'a\\b', '-start', '_start', 'x.y', 'a b', 'a'.repeat(81)]) {
             assert.throws(() => new CmsBlockPersistence(directory, id), /identifier/);
             assert.throws(() => new CmsBlockStore(directory, undefined, id), /identifier/);
             const result = await request('', 'PUT', draft, encodeURIComponent(id));
@@ -281,6 +283,6 @@ test('rejects invalid IDs before accessing storage from HTTP or direct callers',
             assert.match(result.data.error, /identifier/);
         }
         assert.throws(() => new CmsBlockPersistence(directory, ''), /identifier/);
-        assert.equal((await request('', 'GET', undefined, 'demo')).status, 404);
+        assert.equal((await request('', 'GET', undefined, 'Test_9')).status, 404);
     });
 });

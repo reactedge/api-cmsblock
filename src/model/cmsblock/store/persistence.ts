@@ -1,7 +1,7 @@
 import {readFile, mkdir, rename, writeFile, rm} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {CmsBlockValidationError} from '../errors';
+import {assertBlockId} from '../scope';
 import type {CmsBlockId, CmsBlockRecord} from '../types';
 
 export class CmsBlockPersistence {
@@ -10,8 +10,7 @@ export class CmsBlockPersistence {
     private static readonly writes = new Map<string, Promise<void>>();
 
     constructor(private readonly directory: string, readonly id: CmsBlockId) {
-        if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/.test(id))
-            throw new CmsBlockValidationError('Invalid CMS block identifier.');
+        assertBlockId(id);
         this.file = resolve(directory, `${id}.json`);
     }
 

@@ -12,8 +12,8 @@ export class CmsBlockStore {
 
     constructor(
         directory: string,
-        private readonly generator: BlockGenerator = async draft => generateBlock(draft),
-        private readonly id: CmsBlockId = 'demo',
+        private readonly generator: BlockGenerator | undefined,
+        private readonly id: CmsBlockId,
     ) {
         this.persistence = new CmsBlockPersistence(directory, id);
         this.revisions = new CmsBlockRevisionStore(this.persistence);
@@ -35,21 +35,20 @@ export class CmsBlockStore {
     }
 
     manual(): Promise<CmsBlockRecord> {
-        return this.prepare(async draft => generateBlock(draft));
+        return this.prepare(generateBlock);
     }
 
     generate(): Promise<CmsBlockRecord> {
-        return this.prepare(this.generator);
+        return this.prepare(this.generator ?? generateBlock);
     }
 
     private async prepare(generator: BlockGenerator): Promise<CmsBlockRecord> {
         const current = await this.get();
         if (!current) throw new CmsBlockWorkflowError('Save the source content before generating.');
         const draft = validateDraft(current);
-        const generated = await generator(draft);
-        // The existing styling prompt uses a fixed selector. Bind it to this block before review.
+        const generated = await generator(draft, this.id);
         const html = cleanHtml(generated.html, this.id);
-        const css = generated.css.replaceAll('[data-cmsblock="demo"]', `[data-cmsblock="${this.id}"]`);
+        const css = generated.css;
         return this.persistence.mutate(latest => {
             if (!latest || JSON.stringify(validateDraft(latest)) !== JSON.stringify(draft)) {
                 throw new CmsBlockWorkflowError('Source changed while generating. Save and generate again.');

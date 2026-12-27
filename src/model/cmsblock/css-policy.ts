@@ -1,7 +1,8 @@
+import {blockSelector} from './scope';
+import type {CmsBlockId} from './types';
 import {parse} from 'postcss';
 import type {AtRule, Declaration, Rule} from 'postcss';
 
-const SCOPE = '[data-cmsblock="demo"]';
 const MAX_CSS_LENGTH = 25_000;
 const DISALLOWED_PROPS = /^(?:display|position|float|clear|order|grid(?:-.*)?|flex(?:-.*)?|align(?:-.*)?|justify(?:-.*)?|place(?:-.*)?|width|min-width|max-width|height|min-height|max-height|aspect-ratio|object-fit|object-position|overflow(?:-.*)?|transform|translate|scale|rotate|text-transform|content|columns?|column-.*|top|left|right|bottom|inset(?:-.*)?)$/i;
 const MEDIA_CONDITION = /^(?:(?:only\s+)?(?:screen|all)\s+and\s+)?\(\s*(?:(?:min|max)-width\s*:\s*\d+(?:\.\d+)?(?:px|em|rem)|prefers-reduced-motion\s*:\s*(?:reduce|no-preference))\s*\)$/i;
@@ -13,12 +14,12 @@ export class CmsBlockCssError extends Error {
     }
 }
 
-function validateSelector(selector: string): void {
+function validateSelector(selector: string, scope: string): void {
     const trimmed = selector.trim();
     // The leading scope is mandatory. Avoid sibling combinators which
     // could reach outside the CMSBlock root.
-    if (!trimmed.startsWith(SCOPE) || /[+~\\]/.test(trimmed) ||
-        !/^(?:\[data-cmsblock="demo"\])(?:$|[\s.#[:>])/.test(trimmed)) {
+    if (!trimmed.startsWith(scope) || /[+~\\]/.test(trimmed) ||
+        !/^(?:$|[\s.#[:>])/.test(trimmed.slice(scope.length))) {
         throw new CmsBlockCssError('AI CSS must be scoped to CMSBlock.');
     }
 }
@@ -47,7 +48,7 @@ function validateDeclaration(declaration: Declaration): void {
     }
 }
 
-function validateRule(rule: Rule): void {
+function validateRule(rule: Rule, scope: string): void {
     if (!rule.selectors.length || !rule.nodes?.length) {
         throw new CmsBlockCssError('AI CSS contains an empty rule.');
     }
@@ -55,7 +56,7 @@ function validateRule(rule: Rule): void {
         rule.remove();
         return;
     }
-    for (const selector of rule.selectors) validateSelector(selector);
+    for (const selector of rule.selectors) validateSelector(selector, scope);
     let declarations = 0;
     rule.each(node => {
         if (node.type === 'comment') return;
@@ -68,7 +69,7 @@ function validateRule(rule: Rule): void {
     if (!declarations) throw new CmsBlockCssError('AI CSS contains an empty rule.');
 }
 
-function validateMedia(media: AtRule): number {
+function validateMedia(media: AtRule, scope: string): number {
     if (!MEDIA_CONDITION.test(media.params) || !media.nodes?.length) {
         throw new CmsBlockCssError('AI CSS contains unsupported media queries.');
     }
@@ -78,7 +79,7 @@ function validateMedia(media: AtRule): number {
         if (node.type !== 'rule') {
             throw new CmsBlockCssError('AI CSS contains unsupported at-rules.');
         }
-        validateRule(node);
+        validateRule(node, scope);
         count++;
     });
     if (!count) throw new CmsBlockCssError('AI CSS contains empty media queries.');
@@ -92,7 +93,8 @@ function validateMedia(media: AtRule): number {
  *
  * This is a review-preview safeguard, not a public-facing CSS sanitizer.
  */
-export function validateGeneratedCss(css: string): string {
+export function validateGeneratedCss(css: string, id: CmsBlockId): string {
+    const scope = blockSelector(id);
     if (!css.trim() || css.length > MAX_CSS_LENGTH) {
         throw new CmsBlockCssError('AI returned empty or oversized CSS.');
     }
@@ -106,10 +108,10 @@ export function validateGeneratedCss(css: string): string {
     root.each(node => {
         if (node.type === 'comment') return;
         if (node.type === 'rule') {
-            validateRule(node);
+            validateRule(node, scope);
             count++;
         } else if (node.type === 'atrule' && node.name.toLowerCase() === 'media') {
-            count += validateMedia(node);
+            count += validateMedia(node, scope);
         } else {
             throw new CmsBlockCssError('AI CSS contains unsupported at-rules.');
         }

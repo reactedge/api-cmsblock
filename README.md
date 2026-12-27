@@ -46,7 +46,7 @@ drafts do not change the approved revision until approval. The JSON store
 uses `data/<id>.json` by default.
 The generator supports three editorial styles and three image arrangements.
 
-Example request body for `PUT /cmsblock/blocks/home-banner`
+Example request body for `PUT /cmsblock/blocks/:id`
 
 ```json
 {
@@ -93,8 +93,8 @@ Telemetry exporter delivery is not covered by the HTTP lifecycle test.
 
 ## AI-assisted generation (opt in)
 
-By default CMSBLOCK_GENERATOR=deterministic preserves the existing local
-demo behavior. To use the server-side OpenAI Responses API, configure:
+By default CMSBLOCK_GENERATOR=deterministic preserves the existing
+local rendering. To use the server-side OpenAI Responses API, configure:
 
     CMSBLOCK_GENERATOR=openai
     OPENAI_API_KEY=your-openai-api-key

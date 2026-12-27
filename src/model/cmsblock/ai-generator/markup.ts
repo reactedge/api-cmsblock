@@ -1,4 +1,5 @@
-import type {CmsBlockDraft, CmsBlockLink} from '../types';
+import {assertBlockId} from '../scope';
+import type {CmsBlockDraft, CmsBlockId, CmsBlockLink} from '../types';
 import type {SourceStrategy} from '../source-policy';
 
 function escapeHtml(value: string): string {
@@ -17,7 +18,8 @@ function renderLinks(links?: CmsBlockLink[]): string {
 }
 
 export class CmsBlockMarkupRenderer {
-    render(draft: CmsBlockDraft, strategy: SourceStrategy): string {
+    render(draft: CmsBlockDraft, strategy: SourceStrategy, id: CmsBlockId): string {
+        assertBlockId(id);
         const {eyebrow, title, content} = draft.source;
         const body = strategy === 'html-guardrail' ? content :
             '<p class="cmsblock-literal-text">' + escapeHtml(content) + '</p>';
@@ -26,7 +28,7 @@ export class CmsBlockMarkupRenderer {
             (title ? '<h2>' + escapeHtml(title) + '</h2>' : '') + body + renderLinks(draft.source.links) + '</div>';
         const media = draft.image ? '<figure class="cmsblock-media"><img src="' +
             escapeHtml(draft.image.src) + '" alt="' + escapeHtml(draft.image.alt) + '" loading="lazy"></figure>' : '';
-        return '<section data-cmsblock="demo" class="cmsblock-content cmsblock--' +
+        return '<section data-cmsblock="' + id + '" class="cmsblock-content cmsblock--' +
             draft.templateId + ' cmsblock-layout--' + draft.layoutId + '">' + text + media + '</section>';
     }
 }
