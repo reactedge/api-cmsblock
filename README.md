@@ -5,8 +5,8 @@ MCP template, like ReactEdge's ListingRecord service. It uses Express,
 TypeScript, request/route OpenTelemetry spans and separate access, controller,
 routes, and model layers.
 
-The development service supports `home-banner`, `region` and the existing
-`demo` block. Each has its own saved source, pending review and publication.
+The development service supports `home-banner`, `region`, `florist-banner`,
+`florist-region` and the existing `demo` block. Each has its own saved source, pending review and publication.
 Manual editing works without a provider or key.
 
 ## Start locally
@@ -53,7 +53,8 @@ Example request body for `PUT /cmsblock/blocks/home-banner`
     "eyebrow": "New",
     "title": "Explore our coastline",
     "format": "html",
-    "content": "<p>Discover <strong>local beaches</strong>.</p>"
+    "content": "<p>Discover <strong>local beaches</strong>.</p>",
+    "links": [{"label": "Explore", "href": "/beaches"}]
   },
   "image": {"src": "https://example.com/beach.jpg", "alt": "A sandy beach"},
   "layoutId": "image-left",
@@ -62,7 +63,9 @@ Example request body for `PUT /cmsblock/blocks/home-banner`
 ```
 
 Eyebrow and title are optional plain text up to 500 characters each.
-Use `image-left` or `image-right` to place the supplied HTTPS image.
+Use `image-left` or `image-right` to place an HTTPS or root-relative image.
+Optional `source.links` accepts up to 100 links with a plain label and
+an HTTPS URL, root-relative path or fragment.
 The server filters HTML on save and review using the tag, attribute and
 URL allowlists in `src/model/cmsblock/html.ts`.
 

@@ -1,8 +1,15 @@
-export const blockIds = ['home-banner', 'region', 'demo'] as const;
+export const blockIds = ['home-banner', 'region', 'florist-banner', 'florist-region', 'demo'] as const;
 export type CmsBlockId = typeof blockIds[number];
 export type CmsBlockTemplateId = 'editorial' | 'feature' | 'promotion';
 export type CmsBlockLayoutId = 'image-above' | 'image-left' | 'image-right';
-export type CmsBlockSource = {format: 'text' | 'html'; content: string; eyebrow?: string; title?: string};
+export type CmsBlockLink = {label: string; href: string};
+export type CmsBlockSource = {
+    format: 'text' | 'html';
+    content: string;
+    eyebrow?: string;
+    title?: string;
+    links?: CmsBlockLink[];
+};
 export type CmsBlockImage = {src: string; alt: string};
 export type CmsBlockDraft = {
     source: CmsBlockSource;

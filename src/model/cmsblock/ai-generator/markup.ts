@@ -1,10 +1,16 @@
-import type {CmsBlockDraft} from '../types';
+import type {CmsBlockDraft, CmsBlockLink} from '../types';
 import type {SourceStrategy} from '../source-policy';
 
 function escapeHtml(value: string): string {
     return value.replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+function renderLinks(links?: CmsBlockLink[]): string {
+    if (!links?.length) return '';
+    const anchors = links.map(({href, label}) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`);
+    return `<p class="cmsblock-links">${anchors.join(' ')}</p>`;
 }
 
 export class CmsBlockMarkupRenderer {
@@ -14,7 +20,7 @@ export class CmsBlockMarkupRenderer {
             '<p class="cmsblock-literal-text">' + escapeHtml(content) + '</p>';
         const text = '<div class="cmsblock-copy">' +
             (eyebrow ? '<p class="cmsblock-eyebrow">' + escapeHtml(eyebrow) + '</p>' : '') +
-            (title ? '<h2>' + escapeHtml(title) + '</h2>' : '') + body + '</div>';
+            (title ? '<h2>' + escapeHtml(title) + '</h2>' : '') + body + renderLinks(draft.source.links) + '</div>';
         const media = draft.image ? '<figure class="cmsblock-media"><img src="' +
             escapeHtml(draft.image.src) + '" alt="' + escapeHtml(draft.image.alt) + '" loading="lazy"></figure>' : '';
         return '<section data-cmsblock="demo" class="cmsblock-content cmsblock--' +

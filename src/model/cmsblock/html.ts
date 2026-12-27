@@ -8,8 +8,17 @@ const tags = [
     'figcaption', 'span', 'code', 'pre', 'hr',
 ];
 
+export function validReference(value: unknown, allowFragment = false): value is string {
+    if (typeof value !== 'string' || value.length > 2000) return false;
+    // eslint-disable-next-line no-control-regex -- URL parsers can silently drop control characters.
+    if (/[\\\u0000-\u0020\u007f]/.test(value)) return false;
+    if (allowFragment && value.startsWith('#')) return true;
+    if (value.startsWith('/')) return !value.startsWith('//');
+    return /^https:\/\/[^/]/i.test(value) && URL.canParse(value);
+}
+
 function filterLink(tagName: string, attribs: Record<string, string>) {
-    if (!/^(https:\/\/|mailto:|#|\/(?![\\/]))/i.test(attribs.href)) delete attribs.href;
+    if (!validReference(attribs.href, true) && !/^mailto:/i.test(attribs.href)) delete attribs.href;
     return {tagName, attribs};
 }
 
@@ -32,7 +41,7 @@ export function cleanHtml(input: string, id?: CmsBlockId): string {
                 return {tagName, attribs};
             },
         },
-        exclusiveFilter: frame => frame.tag === 'img' && !/^https:\/\//i.test(frame.attribs.src),
+        exclusiveFilter: frame => frame.tag === 'img' && !validReference(frame.attribs.src),
     });
     if (!html.trim()) throw new CmsBlockValidationError('Provide supported HTML content.');
     return html;

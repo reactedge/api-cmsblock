@@ -175,3 +175,53 @@ test('the source allowlist removes unsupported elements, handlers, attributes an
     assert.throws(() => validateDraft({...draft, source: {...draft.source, title: {}}}), /title/);
     assert.throws(() => validateDraft({...draft, image: {src: 'javascript:bad()', alt: 'x'}}), /HTTPS/);
 });
+
+test('florist blocks publish their own copy, root-relative images and escaped links', async () => {
+    await withService(async request => {
+        const banner = {
+            templateId: 'editorial', layoutId: 'image-left',
+            image: {src: '/5409710.webp', alt: 'Florist'},
+            source: {
+                format: 'html', content: '<p>Our story</p>',
+                links: [{label: 'Talk to <a> florist', href: '/contact?from=story&lang=en'}],
+            },
+        };
+        const region = {
+            templateId: 'feature', layoutId: 'image-right',
+            source: {
+                format: 'html', content: '<p>Delivery</p>',
+                links: [{label: 'Postcode', href: '#areas'}, {label: 'Order', href: 'https://example.com/shop'}],
+            },
+        };
+        for (const [id, draft] of Object.entries({'florist-banner': banner, 'florist-region': region})) {
+            assert.equal((await request('', 'PUT', draft, id)).status, 200);
+            assert.equal((await request('/manual', 'POST', undefined, id)).status, 200);
+            assert.equal((await request('/approve', 'POST', undefined, id)).status, 200);
+            assert.deepEqual((await request('', 'GET', undefined, id)).data.source, draft.source);
+        }
+        const story = (await request('/published', 'GET', undefined, 'florist-banner')).data.html;
+        assert.match(story, /src="\/5409710.webp" alt="Florist"/);
+        assert.ok(story.includes('<p>Our story</p><p class="cmsblock-links">' +
+            '<a href="/contact?from=story&amp;lang=en">Talk to &lt;a&gt; florist</a></p>'));
+        const delivery = (await request('/published', 'GET', undefined, 'florist-region')).data.html;
+        assert.ok(delivery.includes('<a href="#areas">Postcode</a> <a href="https://example.com/shop">Order</a>'));
+        assert.doesNotMatch(delivery, /<img|Our story/);
+    });
+});
+
+test('rejects invalid link collections and unsafe image or link references', () => {
+    const source = {format: 'html', content: '<p>Hello</p>'};
+    const draft = {source, templateId: 'feature'};
+    const validate = (links: unknown) => validateDraft({...draft, source: {...source, links}});
+    const link = {label: 'Order', href: '/order'};
+    assert.equal(validate(Array(100).fill(link)).source.links?.length, 100);
+    for (const links of [link, Array(101).fill(link), [null], [{...link, label: ' '}], [{...link, href: 0}]]) {
+        assert.throws(() => validate(links), /link/);
+    }
+    for (const href of ['//example.com', '/\\example.com', '/\t/example.com', 'https://', 'javascript:bad()', 'http://example.com']) {
+        assert.throws(() => validate([{...link, href}]), /link/);
+        assert.throws(() => validateDraft({...draft, image: {src: href, alt: ''}}), /image/);
+    }
+    const content = '<img src="/flower.webp"><img src="//other.test"><a href="/&#92;example.com">link</a>';
+    assert.equal(validateDraft({...draft, source: {...source, content}}).source.content, '<img src="/flower.webp" /><a>link</a>');
+});

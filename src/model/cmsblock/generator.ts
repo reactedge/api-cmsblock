@@ -1,6 +1,6 @@
-import {cleanHtml} from './html';
+import {cleanHtml, validReference} from './html';
 import {CmsBlockMarkupRenderer} from './ai-generator/markup';
-import type {CmsBlockDraft, CmsBlockLayoutId, CmsBlockSource, CmsBlockTemplateId} from './types';
+import type {CmsBlockDraft, CmsBlockLayoutId, CmsBlockLink, CmsBlockSource, CmsBlockTemplateId} from './types';
 import {CmsBlockValidationError} from './errors';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -18,11 +18,24 @@ const templates: Record<CmsBlockTemplateId, {background: string; foreground: str
 };
 
 const validImage = (value: unknown): value is {src: string; alt: string} => {
-    if (!isRecord(value) || typeof value.src !== 'string' || typeof value.alt !== 'string' ||
-        value.src.length > 2000 || value.alt.length > 500) return false;
-    try { const uri = new URL(value.src); return uri.protocol === 'https:' && Boolean(uri.hostname); }
-    catch { return false; }
+    return isRecord(value) && validReference(value.src) && typeof value.alt === 'string' && value.alt.length <= 500;
 };
+
+function readLink(link: unknown): CmsBlockLink {
+    if (!isRecord(link) || typeof link.label !== 'string' || !link.label.trim() ||
+        link.label.length > 500 || !validReference(link.href, true)) {
+        throw new CmsBlockValidationError('Provide a link label and a valid HTTPS URL, site path or fragment.');
+    }
+    return {label: link.label, href: link.href};
+}
+
+function readLinks(links: unknown): CmsBlockLink[] | undefined {
+    if (links === undefined) return undefined;
+    if (!Array.isArray(links) || links.length > 100)
+        throw new CmsBlockValidationError('Provide a list of up to 100 links.');
+    return links.map(readLink);
+}
+
 const legacyLayouts: Record<CmsBlockTemplateId, CmsBlockLayoutId> = {editorial: 'image-above', feature: 'image-left', promotion: 'image-right'};
 
 function heading(value: unknown): string | undefined {
@@ -40,7 +53,7 @@ function readSource(source: unknown): CmsBlockSource {
     if (content.length > 100_000) throw new CmsBlockValidationError('Formatted content is too long.');
     return {
         format: source.format, content,
-        eyebrow: heading(source.eyebrow), title: heading(source.title),
+        eyebrow: heading(source.eyebrow), title: heading(source.title), links: readLinks(source.links),
     };
 }
 
@@ -48,7 +61,7 @@ export function validateDraft(value: unknown): CmsBlockDraft {
     if (!isRecord(value) || !isTemplateId(value.templateId) ||
         (value.layoutId !== undefined && !isLayoutId(value.layoutId)) ||
         (value.image !== undefined && !validImage(value.image))) {
-        throw new CmsBlockValidationError('Provide a valid template, layout and optional HTTPS image.');
+        throw new CmsBlockValidationError('Provide a valid template, layout and optional HTTPS or root-relative image.');
     }
     return {
         source: readSource(value.source),
